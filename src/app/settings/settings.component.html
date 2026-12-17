@@ -1,0 +1,194 @@
+<div class="page">
+  @if (message(); as m) {
+    <div class="banner ok">
+      <span class="grow">{{ m }}</span>
+      <button class="btn small ghost" (click)="message.set(null)">✕</button>
+    </div>
+  }
+
+  <div class="columns">
+    <!-- ===================== timer ===================== -->
+    <section class="card timer-card">
+      <div class="card-header">
+        <h2>Track timer</h2>
+        <span class="pill" [class.ok]="timer.connected()" [class.danger]="!timer.connected()">
+          {{ timer.connected() ? 'Connected · ' + timer.portLabel() : 'Not connected' }}
+        </span>
+      </div>
+      <p class="muted small intro">
+        Micro Wizard Fast Track K1 with the serial (PS) option: 9600 baud, 8 data bits, no parity, 1 stop bit.
+        Results go to the group set to “Use the track timer” (normally T&amp;T).
+      </p>
+
+      @if (!isElectron) {
+        <div class="banner warn">The serial port only works in the desktop app. In a browser you can still try the simulator.</div>
+      }
+
+      <div class="connect-row">
+        <select [(ngModel)]="selectedPort" [disabled]="timer.connected()" class="port-select">
+          <option value="" disabled>Choose a port…</option>
+          @for (p of timer.ports(); track p.path) {
+            <option [value]="p.path">{{ portDescription(p) }}</option>
+          }
+          <option [value]="SIMULATOR">Simulator (no hardware)</option>
+        </select>
+        <button class="btn" (click)="refresh()" [disabled]="timer.connected()" title="Look for serial ports again">Refresh</button>
+        @if (timer.connected()) {
+          <button class="btn danger" (click)="timer.disconnect()">Disconnect</button>
+        } @else {
+          <button class="btn primary" (click)="connect()" [disabled]="!selectedPort || timer.busy()">Connect</button>
+        }
+      </div>
+
+      <div class="options">
+        <label class="check">
+          <input type="checkbox" [ngModel]="store.event().timer.maskEmptyLanes" (ngModelChange)="store.updateTimerSettings({ maskEmptyLanes: $event })" />
+          Mask empty lanes before each heat <span class="muted small">(sends MG, then MA/MB/… for empty lanes)</span>
+        </label>
+        <label class="check">
+          <input type="checkbox" [ngModel]="store.event().timer.autoAccept" (ngModelChange)="store.updateTimerSettings({ autoAccept: $event })" />
+          Save timer results automatically <span class="muted small">(otherwise check them and press Save)</span>
+        </label>
+        <div class="inline-fields">
+          <label class="field">
+            Line ending sent after commands
+            <select [ngModel]="store.event().timer.lineEnding" (ngModelChange)="store.updateTimerSettings({ lineEnding: $event })">
+              @for (le of lineEndings; track le) {
+                <option [ngValue]="le">{{ le }}</option>
+              }
+            </select>
+          </label>
+          <label class="field">
+            Baud rate
+            <select [ngModel]="store.event().timer.baudRate" (ngModelChange)="store.updateTimerSettings({ baudRate: +$event })" [disabled]="timer.connected()">
+              @for (b of [1200, 2400, 4800, 9600, 19200]; track b) {
+                <option [ngValue]="b">{{ b }}</option>
+              }
+            </select>
+          </label>
+        </div>
+      </div>
+
+      <h3>Commands</h3>
+      <div class="quick">
+        @for (q of quickCommands; track q.cmd) {
+          <button class="btn small" (click)="timer.send(q.cmd)" [disabled]="!timer.connected()" [title]="q.title">
+            <span class="mono">{{ q.cmd }}</span> {{ q.label }}
+          </button>
+        }
+      </div>
+      <form class="cmd-row" (ngSubmit)="sendCommand()">
+        <input type="text" name="command" [(ngModel)]="command" placeholder="Type a command, e.g. RV" class="mono" [disabled]="!timer.connected()" />
+        <button class="btn dark" type="submit" [disabled]="!timer.connected()">Send</button>
+        <button class="btn ghost" type="button" (click)="timer.clearLog()">Clear log</button>
+      </form>
+
+      <div class="log mono" #logBox>
+        @for (e of timer.log(); track $index) {
+          <div class="log-line" [class]="'log-line ' + e.kind">
+            <span class="t">{{ e.at | date: 'HH:mm:ss' }}</span>
+            <span class="k">{{ e.kind === 'in' ? '◀' : e.kind === 'out' ? '▶' : e.kind === 'error' ? '!' : '·' }}</span>
+            <span class="x">{{ e.text }}</span>
+          </div>
+        } @empty {
+          <div class="muted">Timer messages appear here.</div>
+        }
+      </div>
+    </section>
+
+    <div class="right-col">
+      <!-- ===================== event ===================== -->
+      <section class="card">
+        <div class="card-header"><h2>Event</h2></div>
+        <label class="field">
+          Event name
+          <input type="text" [ngModel]="store.event().eventName" (ngModelChange)="store.setEventName($event)" />
+        </label>
+      </section>
+
+      <!-- ===================== groups ===================== -->
+      @for (d of divisions(); track d.id) {
+        <section class="card">
+          <div class="card-header">
+            <h2>{{ d.settings.name }}</h2>
+            <span class="pill">{{ d.cars }} cars</span>
+            @if (d.started) {
+              <span class="pill warn">racing started</span>
+            }
+          </div>
+          <div class="settings-grid">
+            <label class="field">
+              Group name
+              <input type="text" [ngModel]="d.settings.name" (ngModelChange)="updateDivision(d.id, { name: $event })" />
+            </label>
+            <label class="field">
+              Lanes
+              <input type="number" min="2" max="8" [ngModel]="d.settings.lanes" (ngModelChange)="updateDivision(d.id, { lanes: +$event })" [disabled]="d.started" [title]="d.started ? 'Clear results to change' : ''" />
+            </label>
+            <label class="field">
+              Lane names
+              <input type="text" [ngModel]="laneLabelsText(d.settings)" (change)="setLaneLabels(d.id, $any($event.target).value)" placeholder="1, 2, 3, 4  or  Red, Blue, Green, Yellow" />
+            </label>
+            <label class="field">
+              Trophy places
+              <input type="number" min="0" max="20" [ngModel]="d.settings.awardPlaces" (ngModelChange)="updateDivision(d.id, { awardPlaces: +$event })" />
+            </label>
+            <label class="field">
+              Aim for at least … heats
+              <input type="number" min="1" [ngModel]="d.settings.minHeats" (ngModelChange)="updateDivision(d.id, { minHeats: +$event })" [disabled]="d.started" />
+            </label>
+            <label class="field">
+              …but no more than … heats
+              <input type="number" min="1" [ngModel]="d.settings.maxHeats" (ngModelChange)="updateDivision(d.id, { maxHeats: +$event })" [disabled]="d.started" />
+            </label>
+            <label class="field">
+              Times in each lane
+              <select [ngModel]="d.settings.passesOverride" (ngModelChange)="updateDivision(d.id, { passesOverride: +$event })" [disabled]="d.started">
+                <option [ngValue]="0">Automatic</option>
+                <option [ngValue]="1">1</option>
+                <option [ngValue]="2">2</option>
+                <option [ngValue]="3">3</option>
+                <option [ngValue]="4">4</option>
+              </select>
+            </label>
+            <label class="check timer-check">
+              <input type="checkbox" [ngModel]="d.settings.useTimer" (ngModelChange)="updateDivision(d.id, { useTimer: $event })" />
+              Use the track timer
+            </label>
+          </div>
+          <div class="plan-preview small">
+            <strong>Now:</strong>
+            {{ d.cars }} cars → {{ d.plan.heats }} heats, {{ d.plan.racesPerCar }} races per car.
+            <span class="muted">
+              Examples:
+              @for (ex of d.examples; track ex.n; let last = $last) {
+                {{ ex.n }} cars → {{ ex.plan.heats }} heats{{ last ? '' : ' · ' }}
+              }
+            </span>
+          </div>
+        </section>
+      }
+
+      <!-- ===================== data ===================== -->
+      <section class="card">
+        <div class="card-header"><h2>Data</h2></div>
+        <p class="small muted">
+          Everything is saved automatically after every change.
+          @if (dataLocation()) {
+            <br />File: <span class="mono">{{ dataLocation() }}</span>
+          }
+        </p>
+        <div class="data-buttons">
+          <button class="btn" (click)="exportBackup()">Export backup…</button>
+          <button class="btn" (click)="importBackup()">Load backup…</button>
+          @if (isElectron) {
+            <button class="btn" (click)="openFolder()">Open data folder</button>
+          }
+          <span class="spacer"></span>
+          <button class="btn danger" (click)="clearResults()">Clear all results</button>
+          <button class="btn danger" (click)="newEvent()">New event…</button>
+        </div>
+      </section>
+    </div>
+  </div>
+</div>

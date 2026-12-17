@@ -1,0 +1,132 @@
+:host {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+}
+
+.topbar {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  padding: 0 20px;
+  height: 58px;
+  flex: none;
+  background: var(--navy);
+  color: #fff;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
+  z-index: 10;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+
+  .title {
+    font-weight: 800;
+    font-size: 1.05rem;
+    letter-spacing: 0.02em;
+  }
+
+  .event {
+    font-size: 0.75rem;
+    opacity: 0.7;
+  }
+}
+
+.flag {
+  width: 28px;
+  height: 28px;
+  border-radius: 5px;
+  background-color: #fff;
+  background-image:
+    linear-gradient(45deg, #111 25%, transparent 25%, transparent 75%, #111 75%),
+    linear-gradient(45deg, #111 25%, transparent 25%, transparent 75%, #111 75%);
+  background-size: 14px 14px;
+  background-position: 0 0, 7px 7px;
+  box-shadow: 0 0 0 2px var(--accent);
+}
+
+nav {
+  display: flex;
+  gap: 4px;
+  flex: 1;
+  height: 100%;
+
+  a {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0 14px;
+    color: rgba(255, 255, 255, 0.78);
+    text-decoration: none;
+    font-weight: 600;
+    border-bottom: 3px solid transparent;
+
+    &:hover {
+      color: #fff;
+      background: rgba(255, 255, 255, 0.06);
+    }
+
+    &.active {
+      color: #fff;
+      border-bottom-color: var(--accent);
+    }
+  }
+
+  .tag {
+    font-size: 0.72rem;
+    padding: 1px 7px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.14);
+  }
+}
+
+.timer-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
+  text-decoration: none;
+  font-size: 0.85rem;
+  font-weight: 600;
+
+  .dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: #ff8a80;
+  }
+
+  &.on .dot {
+    background: #69f0ae;
+    box-shadow: 0 0 6px #69f0ae;
+  }
+}
+
+main {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.save-error {
+  margin: 10px 20px 0;
+}
+
+.loading {
+  padding: 40px;
+}
+
+@media print {
+  :host {
+    height: auto;
+  }
+
+  main {
+    overflow: visible;
+  }
+}

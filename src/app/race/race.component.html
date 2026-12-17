@@ -1,0 +1,310 @@
+@if (registered() === 0 && totalHeats() === 0) {
+  <div class="empty-state">
+    <h2>No {{ settings().name }} cars registered yet</h2>
+    <p class="muted">Register cars and the heats appear here automatically.</p>
+    <a class="btn primary big" routerLink="/registration">Go to registration</a>
+  </div>
+} @else {
+  <div class="race-layout">
+    <!-- ======================= heat list ======================= -->
+    <aside class="heat-list card">
+      <div class="list-head">
+        <h3>{{ settings().name }} heats</h3>
+        <div class="progress" [title]="doneHeats() + ' of ' + totalHeats() + ' heats run'">
+          <div class="bar" [style.width.%]="totalHeats() ? (doneHeats() * 100) / totalHeats() : 0"></div>
+        </div>
+        <div class="small muted">{{ doneHeats() }} of {{ totalHeats() }} heats run</div>
+      </div>
+      <div class="list-scroll">
+        @for (group of stageRows(); track group.stage.id) {
+          <div class="stage-title" [class]="group.stage.kind">
+            {{ group.stage.label }}
+            @if (group.complete) {
+              <span class="check">✓</span>
+            }
+          </div>
+          @for (row of group.heats; track row.heat.id) {
+            <button class="heat-row" [class.current]="isCurrent(row.heat)" [class.done]="row.complete" (click)="selectHeat(row.heat)">
+              <span class="num">{{ row.number }}</span>
+              <span class="cars">
+                @for (id of row.heat.lanes; track $index) {
+                  <span class="lane-car" [class.empty]="!id">{{ id ? carLabel(id) : '·' }}</span>
+                }
+              </span>
+              <span class="status">
+                @if (row.complete) {
+                  <span class="win" [title]="'Winner ' + row.winner">✓ {{ row.winner }}</span>
+                }
+              </span>
+            </button>
+          }
+        }
+      </div>
+    </aside>
+
+    <!-- ======================= current heat ======================= -->
+    <section class="center">
+      @if (outOfDate()) {
+        <div class="banner warn">
+          <div class="grow">
+            <strong>Registration changed after racing started.</strong>
+            @if (roster().added.length) {
+              Not in the schedule:
+              @for (r of roster().added; track r.id; let last = $last) {
+                #{{ r.carNumber }} {{ r.name }}{{ last ? '' : ', ' }}
+              }.
+            }
+            @if (roster().removed.length) {
+              {{ roster().removed.length }} removed {{ roster().removed.length === 1 ? 'car is' : 'cars are' }} still in the heats (shown as “removed”).
+            }
+          </div>
+          <button class="btn danger" (click)="regenerate()">Rebuild schedule…</button>
+        </div>
+      }
+
+      @for (tb of openTiebreaks(); track tb.id) {
+        <div class="banner info">
+          <div class="grow">
+            <strong>{{ tb.label }}:</strong> {{ tiebreakNames(tb) }}
+            <span class="muted">({{ tb.heats.length === 1 ? 'heat ' + heatNumberOf(tb) : tb.heats.length + ' heats from heat ' + heatNumberOf(tb) }})</span>
+          </div>
+        </div>
+      }
+
+      @if (state().pendingFinal && !final()) {
+        <div class="banner info">
+          <div class="grow">The winners heat (top {{ state().pendingFinal!.count }}) starts automatically once the tie for the last spot is decided.</div>
+          <button class="btn small" (click)="cancelFinal()">Cancel winners heat</button>
+        </div>
+      }
+
+      @if (current(); as cur) {
+        <div class="heat-card card" [class.tiebreak]="cur.stage.kind === 'tiebreak'" [class.final]="cur.stage.kind === 'final'">
+          <div class="heat-head">
+            <button class="btn ghost nav" (click)="step(-1)" title="Previous heat (←)" [disabled]="currentNumber() <= 1">‹</button>
+            <div class="heat-title">
+              <div class="stage-name">{{ cur.stage.label }}</div>
+              <h1>Heat {{ currentNumber() }} <span class="of">of {{ totalHeats() }}</span></h1>
+            </div>
+            <button class="btn ghost nav" (click)="step(1)" title="Next heat (→)" [disabled]="currentNumber() >= totalHeats()">›</button>
+            <span class="spacer"></span>
+            @if (cur.heat.result) {
+              <span class="pill ok">Result saved ({{ cur.heat.result.source }})</span>
+            } @else if (state().selectedHeatId) {
+              <button class="btn small" (click)="goNextUnraced()">Back to next heat</button>
+            }
+          </div>
+
+          <div class="lanes" [style.grid-template-columns]="'repeat(' + cur.heat.lanes.length + ', minmax(0, 1fr))'">
+            @for (id of cur.heat.lanes; track $index; let i = $index) {
+              @let d = draft()[i];
+              <div class="lane" [class.empty]="!id" [style.--lane-color]="laneColor(i)" [class.colored]="!!laneColor(i)">
+                <div class="lane-label">
+                  Lane {{ laneLabel(i) }}
+                  @if (usesTimer()) {
+                    <span class="letter">{{ laneLetter(i) }}</span>
+                  }
+                </div>
+                @if (id) {
+                  @let r = racer(id);
+                  <div class="car-big">{{ r ? r.carNumber : '?' }}</div>
+                  <div class="racer-name">{{ r?.name ?? '(removed)' }}</div>
+                  <div class="place-display" [class.has]="d?.place || d?.dnf" [class.p1]="d?.place === 1" [class.p2]="d?.place === 2" [class.p3]="d?.place === 3">
+                    @if (d?.dnf) {
+                      DNF
+                    } @else if (d?.place) {
+                      {{ ordinal(d!.place!) }}
+                    } @else {
+                      &nbsp;
+                    }
+                  </div>
+                  @if (d?.time) {
+                    <div class="time mono">{{ d!.time | number: '1.3-4' }} s</div>
+                  }
+                  <div class="place-buttons">
+                    @for (p of placeChoices(); track p) {
+                      <button class="pbtn" [class.on]="d?.place === p && !d?.dnf" (click)="setPlace(i, p)">{{ p }}</button>
+                    }
+                    <button class="pbtn dnf" [class.on]="d?.dnf" (click)="setDnf(i)" title="Did not finish">DNF</button>
+                  </div>
+                } @else {
+                  <div class="empty-lane">Empty</div>
+                }
+              </div>
+            }
+          </div>
+
+          @if (usesTimer()) {
+            <div class="timer-bar" [class.ok]="timer.connected()">
+              @if (!timer.connected()) {
+                <span>Timer not connected: enter places by hand or <a routerLink="/settings">connect the timer</a>.</span>
+              } @else if (pendingForCurrent()) {
+                <strong>Timer result received.</strong> Check the places, then save.
+              } @else if (!cur.heat.result) {
+                <span class="waiting"><span class="pulse"></span> Waiting for the timer… drop the gate.</span>
+              } @else {
+                <span>Timer ready.</span>
+              }
+              <span class="spacer"></span>
+              @if (timer.connected()) {
+                <button class="btn small" (click)="timer.forceResults()" title="Send RA: the timer reports now (car stopped on the track)">Force results</button>
+                @if (timer.simulating()) {
+                  <button class="btn small dark" (click)="timer.simulateRace()">Simulate race</button>
+                }
+              }
+            </div>
+          }
+
+          <div class="entry-actions">
+            @if (hasTie() && !draftProblem()) {
+              <span class="pill warn">Tie in this heat</span>
+            }
+            @if (draftProblem(); as problem) {
+              @if (draftDirty() || draftFromTimer()) {
+                <span class="problem">{{ problem }}</span>
+              }
+            }
+            <button class="btn" (click)="clearDraft()">Clear</button>
+            @if (cur.heat.result) {
+              <button class="btn danger" (click)="rerun()">Re-run heat</button>
+            }
+            <button class="btn primary big" (click)="save()" [disabled]="!!draftProblem() || (!!cur.heat.result && !draftDirty() && !pendingForCurrent())">
+              {{ cur.heat.result ? 'Update result' : 'Save result' }} ⏎
+            </button>
+          </div>
+          <div class="hint small muted">
+            Keyboard: press lane numbers in finishing order · Backspace undo · Enter save · ← → change heat
+          </div>
+        </div>
+
+        @if (onDeck(); as deck) {
+          <div class="on-deck card">
+            <span class="deck-label">On deck · Heat {{ deck.number }}</span>
+            @for (id of deck.heat.lanes; track $index; let i = $index) {
+              <span class="deck-lane">
+                <span class="muted small">L{{ laneLabel(i) }}</span>
+                @if (id) {
+                  <span class="car-no">{{ racer(id)?.carNumber ?? '?' }}</span> {{ racer(id)?.name }}
+                } @else {
+                  <span class="muted">empty</span>
+                }
+              </span>
+            }
+          </div>
+        }
+      } @else if (allDone()) {
+        <div class="done-card card">
+          <h2>🏁 All heats are done!</h2>
+          @if (!final()) {
+            <p>You can finish here, or run an optional <strong>winners heat</strong> with the top cars to decide the champion.</p>
+          } @else {
+            <p>The winners heat is complete.</p>
+          }
+          <a class="btn primary" routerLink="/results">See results</a>
+        </div>
+      }
+
+      <!-- winners heat setup -->
+      @if (mainComplete() && !final() && !state().pendingFinal) {
+        <div class="final-card card">
+          <h3>Winners heat <span class="pill">optional</span></h3>
+          <p class="muted small">
+            Take the top cars from the race heats and race them again to decide the true winner. Their winners-heat results decide the top places.
+            @if (openTiebreaks().length) {
+              Starting it now cancels tiebreakers that the winners heat will settle anyway.
+            }
+          </p>
+          <div class="final-form">
+            <label class="field">
+              Top cars
+              <input type="number" min="2" [max]="main()?.racerIds?.length ?? 2" [ngModel]="effectiveFinalCount()" (ngModelChange)="finalCount.set(+$event)" />
+            </label>
+            <label class="field">
+              Times in each lane
+              <select [ngModel]="finalPasses()" (ngModelChange)="finalPasses.set(+$event)">
+                <option [ngValue]="1">1</option>
+                <option [ngValue]="2">2</option>
+                <option [ngValue]="3">3</option>
+              </select>
+            </label>
+            <div class="final-summary">
+              {{ finalPlan().heats }} heats · each finalist races {{ finalPlan().racesPerCar }} times
+            </div>
+            <button class="btn dark" (click)="startFinal()">Start winners heat</button>
+          </div>
+          @if (finalMessage(); as m) {
+            <div class="banner warn small-banner">{{ m }}</div>
+          }
+        </div>
+      }
+      @if (final() && !finalStarted()) {
+        <div class="final-cancel">
+          <button class="btn small ghost danger" (click)="cancelFinal()">Remove winners heat</button>
+        </div>
+      }
+    </section>
+
+    <!-- ======================= standings ======================= -->
+    <aside class="standings card">
+      <div class="card-header">
+        <h3>Standings</h3>
+        <span class="spacer"></span>
+        <span class="small muted">lowest points wins</span>
+      </div>
+      <div class="table-scroll">
+        <table class="grid">
+          <thead>
+            <tr>
+              <th class="num">#</th>
+              <th>Car</th>
+              <th class="num">Pts</th>
+              <th class="num">Races</th>
+              @if (final()) {
+                <th class="num" title="Winners heat points">WH</th>
+              }
+              @if (usesTimer()) {
+                <th class="num">Best</th>
+              }
+            </tr>
+          </thead>
+          <tbody>
+            @for (s of standings(); track s.racerId) {
+              <tr [class.finalist]="s.finalist" [class.tied]="s.tied">
+                <td class="num">
+                  @if (s.position <= settings().awardPlaces && s.races > 0) {
+                    <span class="medal" [class]="'medal p' + s.position">{{ s.position }}</span>
+                  } @else {
+                    {{ s.position }}
+                  }
+                </td>
+                <td class="who" [title]="s.racer?.name ?? ''">
+                  <div class="who-inner">
+                    <span class="car-no">{{ s.racer?.carNumber ?? '?' }}</span>
+                    <span class="sname">{{ s.racer?.name ?? '(removed)' }}</span>
+                    @if (s.tied) {
+                      <span class="pill warn" [title]="s.tiebreakPending ? 'Tiebreaker scheduled' : 'Tied'">{{ s.tiebreakPending ? 'TB' : 'tie' }}</span>
+                    }
+                  </div>
+                </td>
+                <td class="num">{{ s.points }}</td>
+                <td class="num">{{ s.races }}</td>
+                @if (final()) {
+                  <td class="num">{{ s.finalPoints ?? '' }}</td>
+                }
+                @if (usesTimer()) {
+                  <td class="num mono">{{ s.bestTime ? (s.bestTime | number: '1.3-3') : '' }}</td>
+                }
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+      @if (!started()) {
+        <p class="small muted plan-note">
+          {{ plan().cars }} cars → {{ plan().heats }} heats, {{ plan().racesPerCar }} races each. The schedule updates as cars are registered,
+          until the first result is saved.
+        </p>
+      }
+    </aside>
+  </div>
+}

@@ -1,0 +1,138 @@
+<div class="page">
+  <section class="card add-card">
+    <div class="card-header">
+      <h2>Register a car</h2>
+      <span class="spacer"></span>
+      @if (lastAdded(); as msg) {
+        <span class="pill ok">{{ msg }}</span>
+      }
+    </div>
+
+    <form class="add-form" (ngSubmit)="add()" autocomplete="off">
+      <div class="field">
+        <span class="label">Group</span>
+        <div class="segmented" role="radiogroup" aria-label="Group">
+          @for (id of divisionIds; track id) {
+            <button type="button" [class.active]="division() === id" (click)="setDivision(id)" role="radio" [attr.aria-checked]="division() === id">
+              {{ divisionName(id) }} <span class="lanes">{{ lanes(id) }}-lane</span>
+            </button>
+          }
+        </div>
+      </div>
+
+      <label class="field name">
+        Name
+        <input #nameInput type="text" name="name" [(ngModel)]="name" placeholder="First and last name" autofocus />
+      </label>
+
+      <label class="field car">
+        Car #
+        <input type="number" name="carNumber" [(ngModel)]="carNumber" min="1" max="9999" />
+      </label>
+
+      <label class="field note">
+        Note
+        <input type="text" name="note" [(ngModel)]="note" placeholder="Optional: club, grade…" />
+      </label>
+
+      <button class="btn primary big" type="submit">Add car</button>
+    </form>
+
+    @if (error(); as err) {
+      <div class="banner danger form-error">{{ err }}</div>
+    }
+  </section>
+
+  <div class="filter-row">
+    <input type="text" [(ngModel)]="filter" placeholder="Search name or car #" class="filter" />
+  </div>
+
+  <div class="lists">
+    @for (list of lists(); track list.id) {
+      <section class="card list-card">
+        <div class="card-header">
+          <h2>{{ list.settings.name }}</h2>
+          <span class="pill info">{{ list.settings.lanes }}-lane track</span>
+          <span class="pill">{{ list.racers.length }} {{ list.racers.length === 1 ? 'car' : 'cars' }}</span>
+          <span class="spacer"></span>
+          <a class="btn small" [routerLink]="['/race', list.id]">Go to race →</a>
+        </div>
+
+        <div class="plan">
+          @if (list.racers.length === 0) {
+            <span class="muted">No cars yet.</span>
+          } @else {
+            <strong>{{ list.plan.heats }} heats</strong> · each car races
+            <strong>{{ list.plan.racesPerCar }} times</strong>
+            ({{ list.plan.passes === 1 ? 'once' : list.plan.passes + ' times' }} in every lane)
+            @if (list.plan.emptyLanesPerHeat > 0) {
+              · {{ list.plan.emptyLanesPerHeat }} empty {{ list.plan.emptyLanesPerHeat === 1 ? 'lane' : 'lanes' }} per heat
+            }
+          }
+        </div>
+
+        @if (list.locked) {
+          <div class="banner warn small">
+            Racing has started for this group. New or removed cars are not added to the schedule automatically.
+            The race screen can rebuild it, which clears the results.
+          </div>
+        }
+
+        <div class="table-wrap">
+          <table class="grid">
+            <thead>
+              <tr>
+                <th class="num">Car</th>
+                <th>Name</th>
+                <th>Note</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (r of visible(list.racers); track r.id) {
+                @if (editing()?.id === r.id) {
+                  <tr class="editing">
+                    <td colspan="4">
+                      @let e = editing()!;
+                      <form class="edit-form" (ngSubmit)="saveEdit()">
+                        <input type="number" name="ecar" [(ngModel)]="e.carNumber" class="ecar" min="1" />
+                        <input type="text" name="ename" [(ngModel)]="e.name" class="ename" />
+                        <input type="text" name="enote" [(ngModel)]="e.note" class="enote" placeholder="Note" />
+                        <select name="ediv" [(ngModel)]="e.division">
+                          @for (id of divisionIds; track id) {
+                            <option [ngValue]="id">{{ divisionName(id) }}</option>
+                          }
+                        </select>
+                        <button class="btn small ok" type="submit">Save</button>
+                        <button class="btn small" type="button" (click)="cancelEdit()">Cancel</button>
+                      </form>
+                      @if (e.error) {
+                        <div class="edit-error">{{ e.error }}</div>
+                      }
+                    </td>
+                  </tr>
+                } @else {
+                  <tr>
+                    <td class="num"><span class="car-no">{{ r.carNumber }}</span></td>
+                    <td class="name-cell">{{ r.name }}</td>
+                    <td class="muted">{{ r.note }}</td>
+                    <td class="actions">
+                      <button class="btn small ghost" (click)="startEdit(r)" title="Edit">Edit</button>
+                      <button class="btn small ghost danger" (click)="remove(r)" title="Remove">Remove</button>
+                    </td>
+                  </tr>
+                }
+              } @empty {
+                <tr>
+                  <td colspan="4" class="muted empty">
+                    {{ filter ? 'No matches.' : 'Register cars with the form above.' }}
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </section>
+    }
+  </div>
+</div>

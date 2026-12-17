@@ -1,0 +1,44 @@
+<header class="topbar no-print">
+  <div class="brand">
+    <span class="flag" aria-hidden="true"></span>
+    <div>
+      <div class="title">Awana Grand Prix</div>
+      <div class="event">{{ store.event().eventName }}</div>
+    </div>
+  </div>
+
+  <nav>
+    <a routerLink="/registration" routerLinkActive="active">Registration</a>
+    @for (d of divisions(); track d.id) {
+      <a [routerLink]="['/race', d.id]" routerLinkActive="active">
+        {{ d.name }} race
+        <span class="tag">{{ d.lanes }} lanes · {{ d.count }}</span>
+      </a>
+    }
+    <a routerLink="/results" routerLinkActive="active">Results</a>
+    <a routerLink="/settings" routerLinkActive="active">Settings &amp; timer</a>
+  </nav>
+
+  @if (timerVisible()) {
+    <a class="timer-status" routerLink="/settings" [class.on]="timer.connected()" title="Track timer connection">
+      <span class="dot"></span>
+      @if (timer.connected()) {
+        Timer · {{ timer.portLabel() }}
+      } @else {
+        Timer not connected
+      }
+    </a>
+  }
+</header>
+
+@if (store.saveError(); as err) {
+  <div class="banner danger save-error no-print">{{ err }}</div>
+}
+
+<main>
+  @if (store.loaded()) {
+    <router-outlet></router-outlet>
+  } @else {
+    <p class="muted loading">Loading…</p>
+  }
+</main>

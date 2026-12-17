@@ -1,0 +1,45 @@
+{
+  "appId": "com.clevelandsoftwaredesign.awanagrandprix",
+  "productName": "Awana Grand Prix",
+  "asar": true,
+  "directories": {
+    "output": "release/"
+  },
+  "files": [
+    "**/*",
+    "!**/*.ts",
+    "!*.map",
+    "!package.json",
+    "!package-lock.json",
+    {
+      "from": "../dist",
+      "filter": ["**/*"]
+    }
+  ],
+  "buildDependenciesFromSource": false,
+  "npmRebuild": false,
+  "win": {
+    "icon": "dist/browser/assets/icons",
+    "target": [
+      "portable"
+    ]
+  },
+  "portable": {
+    "artifactName": "awana-grand-prix.exe",
+    "splashImage": "dist/browser/assets/icons/electron.bmp"
+  },
+  "mac": {
+    "artifactName": "awana-grand-prix-${arch}.dmg",
+    "icon": "dist/browser/assets/icons",
+    "target": [
+      "dmg"
+    ]
+  },
+  "linux": {
+    "artifactName": "awana-grand-prix.AppImage",
+    "icon": "dist/browser/assets/icons",
+    "target": [
+      "AppImage"
+    ]
+  }
+}

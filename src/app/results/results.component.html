@@ -1,0 +1,92 @@
+<div class="page">
+  <div class="page-head no-print">
+    <h2>Results</h2>
+    <span class="spacer"></span>
+    @if (message(); as m) {
+      <span class="pill ok">{{ m }}</span>
+    }
+    <button class="btn" (click)="print()">Print</button>
+  </div>
+
+  <h1 class="print-title">{{ store.event().eventName }}</h1>
+
+  <div class="divisions">
+    @for (d of divisions(); track d.id) {
+      <section class="card division">
+        <div class="card-header">
+          <h2>{{ d.settings.name }}</h2>
+          @if (d.total === 0) {
+            <span class="pill">not started</span>
+          } @else if (d.complete) {
+            <span class="pill ok">final</span>
+          } @else {
+            <span class="pill warn">in progress · {{ d.done }}/{{ d.total }} heats</span>
+          }
+          <span class="spacer"></span>
+          <button class="btn small no-print" (click)="exportCsv(d.id)" [disabled]="d.standings.length === 0">Export CSV</button>
+          <a class="btn small no-print" [routerLink]="['/race', d.id]">Race screen</a>
+        </div>
+
+        @if (d.podium.length) {
+          <div class="podium">
+            @for (s of d.podium; track s.racerId) {
+              <div class="spot" [class]="'spot p' + s.position">
+                <div class="medal" [class]="'medal p' + s.position">{{ s.position }}</div>
+                <div class="place">{{ ordinal(s.position) }} place</div>
+                <div class="car-no">#{{ s.racer?.carNumber }}</div>
+                <div class="who">{{ s.racer?.name ?? '(removed)' }}</div>
+                @if (s.racer?.note) {
+                  <div class="note small muted">{{ s.racer.note }}</div>
+                }
+                @if (s.tied) {
+                  <div class="pill warn">{{ s.tiebreakPending ? 'tiebreaker pending' : 'tied' }}</div>
+                }
+              </div>
+            }
+          </div>
+        }
+
+        @if (d.standings.length) {
+          <table class="grid">
+            <thead>
+              <tr>
+                <th class="num">Pos</th>
+                <th>Car</th>
+                <th>Name</th>
+                <th class="num">Points</th>
+                <th class="num">Races</th>
+                @if (d.hasFinal) {
+                  <th class="num">Winners heat pts</th>
+                }
+                @if (d.hasTimes) {
+                  <th class="num">Best time</th>
+                  <th class="num">Avg time</th>
+                }
+              </tr>
+            </thead>
+            <tbody>
+              @for (s of d.standings; track s.racerId) {
+                <tr [class.top]="s.position <= d.settings.awardPlaces">
+                  <td class="num">{{ s.position }}{{ s.tied ? '=' : '' }}</td>
+                  <td><span class="car-no">{{ s.racer?.carNumber ?? '?' }}</span></td>
+                  <td>{{ s.racer?.name ?? '(removed)' }}</td>
+                  <td class="num">{{ s.points }}</td>
+                  <td class="num">{{ s.races }}</td>
+                  @if (d.hasFinal) {
+                    <td class="num">{{ s.finalPoints ?? '' }}</td>
+                  }
+                  @if (d.hasTimes) {
+                    <td class="num mono">{{ s.bestTime ? (s.bestTime | number: '1.4-4') : '' }}</td>
+                    <td class="num mono">{{ s.avgTime ? (s.avgTime | number: '1.4-4') : '' }}</td>
+                  }
+                </tr>
+              }
+            </tbody>
+          </table>
+        } @else {
+          <p class="muted">No cars registered.</p>
+        }
+      </section>
+    }
+  </div>
+</div>

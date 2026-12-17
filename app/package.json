@@ -1,0 +1,14 @@
+{
+  "name": "awana-grand-prix",
+  "description": "Awana Grand Prix race manager",
+  "author": {
+    "name": "Philip Ellis"
+  },
+  "version": "1.0.0",
+  "main": "main.js",
+  "private": true,
+  "dependencies": {
+    "serialport": "13.0.0"
+  },
+  "productName": "Awana Grand Prix"
+}
