@@ -46,8 +46,13 @@ exactly once in every lane, so no car gets a lucky lane. The lane offsets are ch
 spreads the match-ups most evenly. With 13 or more cars on 4 lanes (7 or more on 3 lanes), no two cars meet twice in a
 pass, and a car is not put in two heats in a row when that can be avoided.
 
-The number of passes is chosen from the number of cars: small groups get more passes so they still race plenty, large
-groups get one pass so the day doesn't drag. Defaults (Settings → *Aim for at least 20 heats*, *no more than 40*):
+Because every car runs each lane the same number of times, a group's heat count comes in steps of the number of cars
+(22 cars: 22, 44 or 66 heats; nothing in between). In **Automatic** mode the step closest to the *Target heats* is
+used, but never more than *Maximum heats*; Settings warns when the maximum is what's holding it back. You can also
+click a fixed choice (*1× each lane · 22 heats*, *2× each lane · 44 heats* …) for each group.
+
+Small groups get more passes so they still race plenty, large groups get one pass so the day doesn't drag. Defaults
+(target 20, maximum 40):
 
 | Cars | 4-lane heats | Races per car | 3-lane heats | Races per car |
 |-----:|-----:|-----:|-----:|-----:|
@@ -63,7 +68,6 @@ groups get one pass so the day doesn't drag. Defaults (Settings → *Aim for at 
 | 30 | 30 | 4 | 30 | 3 |
 | 40 | 40 | 4 | 40 | 3 |
 
-You can change the targets or force the number of times through each lane per group in Settings (it shows a preview).
 The schedule keeps updating as cars register **until the first result is saved**; after that it is locked, and the race
 screen warns if registrations change and offers to rebuild (which clears that group's results).
 

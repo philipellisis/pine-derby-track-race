@@ -30,26 +30,36 @@ export interface SchedulePlan {
   racesPerCar: number;
   /** Empty lanes per pass (only when there are fewer cars than lanes). */
   emptyLanesPerHeat: number;
+  /** Automatic mode wanted more passes, but the maximum number of heats stopped it. */
+  limitedByMax: boolean;
 }
 
 type PlanSettings = Pick<DivisionSettings, 'lanes' | 'minHeats' | 'maxHeats' | 'passesOverride'>;
 
-/** Decide how many passes to run for a group of `cars`. */
+/**
+ * Decide how many passes to run for a group of `cars`.
+ *
+ * A pass is always max(cars, lanes) heats, so the possible heat counts come in steps of that size
+ * (22 cars: 22, 44, 66...). In automatic mode the step closest to the target (`minHeats`) is used,
+ * but never more than `maxHeats` (unless a single pass is already more).
+ */
 export function planSchedule(cars: number, settings: PlanSettings): SchedulePlan {
   const lanes = Math.max(1, Math.floor(settings.lanes));
   if (cars <= 0) {
-    return { cars: 0, lanes, passes: 0, heats: 0, racesPerCar: 0, emptyLanesPerHeat: 0 };
+    return { cars: 0, lanes, passes: 0, heats: 0, racesPerCar: 0, emptyLanesPerHeat: 0, limitedByMax: false };
   }
   const slots = Math.max(cars, lanes);
   let passes: number;
+  let limitedByMax = false;
   if (settings.passesOverride > 0) {
     passes = Math.floor(settings.passesOverride);
   } else {
-    passes = Math.round(Math.max(1, settings.minHeats) / slots);
-    passes = Math.min(MAX_AUTO_PASSES, Math.max(1, passes));
+    const wanted = Math.min(MAX_AUTO_PASSES, Math.max(1, Math.round(Math.max(1, settings.minHeats) / slots)));
+    passes = wanted;
     while (passes > 1 && passes * slots > settings.maxHeats) {
       passes--;
     }
+    limitedByMax = passes < wanted;
   }
   return {
     cars,
@@ -58,7 +68,18 @@ export function planSchedule(cars: number, settings: PlanSettings): SchedulePlan
     heats: passes * slots,
     racesPerCar: passes * lanes,
     emptyLanesPerHeat: slots - cars,
+    limitedByMax,
   };
+}
+
+/** The schedules that are possible for this many cars: 1, 2, 3... times through each lane. */
+export function passOptions(cars: number, lanes: number, maxPasses = 4): SchedulePlan[] {
+  if (cars <= 0) {
+    return [];
+  }
+  return Array.from({ length: maxPasses }, (_, i) =>
+    planSchedule(cars, { lanes, minHeats: 1, maxHeats: 1, passesOverride: i + 1 }),
+  );
 }
 
 /**

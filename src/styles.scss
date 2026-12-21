@@ -214,6 +214,13 @@ select {
   }
 }
 
+input:disabled,
+select:disabled {
+  background: #f1f3f7;
+  color: var(--muted);
+  cursor: not-allowed;
+}
+
 input.invalid {
   border-color: var(--danger);
 }

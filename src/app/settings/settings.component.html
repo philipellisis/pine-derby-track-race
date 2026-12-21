@@ -133,32 +133,54 @@
               Trophy places
               <input type="number" min="0" max="20" [ngModel]="d.settings.awardPlaces" (ngModelChange)="updateDivision(d.id, { awardPlaces: +$event })" />
             </label>
-            <label class="field">
-              Aim for at least … heats
-              <input type="number" min="1" [ngModel]="d.settings.minHeats" (ngModelChange)="updateDivision(d.id, { minHeats: +$event })" [disabled]="d.started" />
+            <label class="field" [title]="d.settings.passesOverride ? 'Only used when the schedule is set to Automatic' : ''">
+              Target heats (automatic)
+              <input type="number" min="1" [ngModel]="d.settings.minHeats" (ngModelChange)="updateDivision(d.id, { minHeats: +$event })" [disabled]="d.started || d.settings.passesOverride > 0" />
             </label>
-            <label class="field">
-              …but no more than … heats
-              <input type="number" min="1" [ngModel]="d.settings.maxHeats" (ngModelChange)="updateDivision(d.id, { maxHeats: +$event })" [disabled]="d.started" />
-            </label>
-            <label class="field">
-              Times in each lane
-              <select [ngModel]="d.settings.passesOverride" (ngModelChange)="updateDivision(d.id, { passesOverride: +$event })" [disabled]="d.started">
-                <option [ngValue]="0">Automatic</option>
-                <option [ngValue]="1">1</option>
-                <option [ngValue]="2">2</option>
-                <option [ngValue]="3">3</option>
-                <option [ngValue]="4">4</option>
-              </select>
+            <label class="field" [title]="d.settings.passesOverride ? 'Only used when the schedule is set to Automatic' : ''">
+              Maximum heats (automatic)
+              <input type="number" min="1" [ngModel]="d.settings.maxHeats" (ngModelChange)="updateDivision(d.id, { maxHeats: +$event })" [disabled]="d.started || d.settings.passesOverride > 0" />
             </label>
             <label class="check timer-check">
               <input type="checkbox" [ngModel]="d.settings.useTimer" (ngModelChange)="updateDivision(d.id, { useTimer: $event })" />
               Use the track timer
             </label>
           </div>
+          <div class="schedule-choice">
+            <div class="choice-label">
+              Schedule
+              @if (d.cars > 0) {
+                <span class="muted small">for {{ d.cars }} cars</span>
+              }
+            </div>
+            <div class="chips">
+              <button class="chip" [class.on]="d.settings.passesOverride === 0" (click)="updateDivision(d.id, { passesOverride: 0 })" [disabled]="d.started">
+                <strong>Automatic</strong>
+                <span>uses the target &amp; maximum</span>
+              </button>
+              @for (o of d.options; track o.passes) {
+                <button class="chip" [class.on]="d.settings.passesOverride === o.passes" (click)="updateDivision(d.id, { passesOverride: o.passes })" [disabled]="d.started">
+                  <strong>{{ o.passes }}× each lane</strong>
+                  <span>{{ o.heats }} heats · {{ o.racesPerCar }} races per car</span>
+                </button>
+              }
+            </div>
+          </div>
           <div class="plan-preview small">
             <strong>Now:</strong>
             {{ d.cars }} cars → {{ d.plan.heats }} heats, {{ d.plan.racesPerCar }} races per car.
+            @if (d.cars > 0) {
+              <div class="muted step-note">
+                Every car runs each lane the same number of times, so with {{ d.cars }} cars the heats come in steps of {{ d.step }}
+                ({{ d.step }}, {{ d.step * 2 }}, {{ d.step * 3 }}…). Automatic mode uses the step closest to the target.
+              </div>
+            }
+            @if (d.settings.passesOverride === 0 && d.plan.limitedByMax) {
+              <div class="limit-warning">
+                The maximum of {{ d.settings.maxHeats }} heats is holding this at {{ d.plan.heats }} heats. The target would use
+                {{ d.unlimited.heats }}; raise the maximum to {{ d.unlimited.heats }} or more, or pick a schedule above.
+              </div>
+            }
             <span class="muted">
               Examples:
               @for (ex of d.examples; track ex.n; let last = $last) {

@@ -73,6 +73,26 @@ test.describe('Awana Grand Prix', () => {
     await page.screenshot({ path: PATH.join(shots, '2-settings-timer.png') });
   });
 
+  test('heat settings change the schedule and explain when the maximum holds it back', async () => {
+    const card = page.locator('section.card', { has: page.locator('h2', { hasText: /^T&T$/ }) });
+    const preview = card.locator('.plan-preview');
+    await expect(preview).toContainText('6 cars → 18 heats'); // 3x each lane by default
+    await card.getByLabel('Target heats (automatic)').fill('12');
+    await expect(preview).toContainText('6 cars → 12 heats');
+    await card.getByLabel('Maximum heats (automatic)').fill('10');
+    await expect(preview).toContainText('6 cars → 6 heats');
+    await expect(card.locator('.limit-warning')).toContainText('raise the maximum to 12');
+    await card.locator('.chip', { hasText: '2× each lane' }).click();
+    await expect(preview).toContainText('6 cars → 12 heats');
+    await expect(card.getByLabel('Target heats (automatic)')).toBeDisabled();
+    await page.screenshot({ path: PATH.join(shots, '2b-settings-schedule.png') });
+    // Back to the defaults for the rest of the run.
+    await card.locator('.chip', { hasText: 'Automatic' }).click();
+    await card.getByLabel('Target heats (automatic)').fill('20');
+    await card.getByLabel('Maximum heats (automatic)').fill('40');
+    await expect(preview).toContainText('6 cars → 18 heats');
+  });
+
   test('records a T&T heat from the timer', async () => {
     await page.locator('nav a', { hasText: 'T&T race' }).click();
     await expect(page.locator('.heat-title h1')).toContainText('Heat 1');
@@ -101,17 +121,20 @@ test.describe('Awana Grand Prix', () => {
 
   test('runs the rest of the T&T heats and offers a winners heat', async () => {
     await page.locator('nav a', { hasText: 'T&T race' }).click();
-    for (let i = 0; i < 40; i++) {
-      const save = page.locator('button', { hasText: 'Save result' });
-      if (!(await save.isVisible())) {
-        break;
-      }
+    const done = page.locator('.done-card');
+    const title = page.locator('.heat-title h1');
+    for (let i = 0; i < 40 && (await done.count()) === 0; i++) {
+      const before = await title.innerText();
       // Finish order: lanes 1, 2, 3, 4 (empty lanes ignored by the keyboard entry)
       await page.locator('.heat-title').click();
       for (const k of ['1', '2', '3', '4']) {
         await page.keyboard.press(k);
       }
       await page.keyboard.press('Enter');
+      // Wait for the app to move on before the next heat.
+      await expect
+        .poll(async () => (await done.count()) > 0 || (await title.innerText().catch(() => before)) !== before, { timeout: 10000 })
+        .toBeTruthy();
     }
     await expect(page.locator('h2', { hasText: 'All heats are done' })).toBeVisible();
     await expect(page.locator('h3', { hasText: 'Winners heat' })).toBeVisible();
@@ -128,7 +151,7 @@ test.describe('Awana Grand Prix', () => {
     await expect(page.locator('.division').first()).toContainText('T&T');
     await page.screenshot({ path: PATH.join(shots, '7-results.png') });
     await expect
-      .poll(() => fs.existsSync(PATH.join(dataDir, 'race-data.json')), { timeout: 5000 })
+      .poll(() => fs.existsSync(PATH.join(dataDir, 'race-data.json')), { timeout: 15000 })
       .toBeTruthy();
     const saved = JSON.parse(fs.readFileSync(PATH.join(dataDir, 'race-data.json'), 'utf8'));
     expect(saved.racers.length).toBe(10);

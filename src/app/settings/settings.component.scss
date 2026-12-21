@@ -123,6 +123,77 @@ h3 {
   }
 }
 
+.schedule-choice {
+  margin-top: 14px;
+
+  .choice-label {
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: var(--muted);
+    margin-bottom: 6px;
+  }
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.chip {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  padding: 7px 12px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--surface);
+  font: inherit;
+  cursor: pointer;
+  text-align: left;
+
+  strong {
+    font-size: 0.9rem;
+  }
+
+  span {
+    font-size: 0.78rem;
+    color: var(--muted);
+  }
+
+  &:hover:not(:disabled) {
+    border-color: var(--navy);
+  }
+
+  &.on {
+    background: var(--navy);
+    border-color: var(--navy);
+    color: #fff;
+
+    span {
+      color: rgba(255, 255, 255, 0.8);
+    }
+  }
+
+  &:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+}
+
+.step-note {
+  margin-top: 4px;
+}
+
+.limit-warning {
+  margin: 6px 0;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: var(--warn-bg);
+  color: #6b3d00;
+}
+
 .plan-preview {
   margin-top: 12px;
   padding: 8px 10px;

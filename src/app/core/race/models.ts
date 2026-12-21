@@ -67,9 +67,12 @@ export interface DivisionSettings {
   useTimer: boolean;
   /** Number of trophy places. Ties that affect these places get a tiebreaker heat. */
   awardPlaces: number;
-  /** The scheduler adds lane passes until there are about this many heats... */
+  /**
+   * Target number of heats for automatic mode: the number of passes whose heat count comes
+   * closest to this is used. (Named minHeats for compatibility with saved files.)
+   */
   minHeats: number;
-  /** ...but never more than this many heats (unless one pass already needs more). */
+  /** Automatic mode never uses more heats than this (unless one pass already needs more). */
   maxHeats: number;
   /** 0 = automatic, otherwise force this many passes through all lanes. */
   passesOverride: number;

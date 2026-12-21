@@ -39,6 +39,24 @@ export async function loadData(): Promise<string | null> {
 
 let writeChain: Promise<void> = Promise.resolve();
 
+/** Windows refuses a rename while antivirus or the search indexer has the file open for a moment. */
+const RETRYABLE = new Set(['EPERM', 'EACCES', 'EBUSY']);
+
+async function renameWithRetry(from: string, to: string): Promise<void> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      await fs.promises.rename(from, to);
+      return;
+    } catch (e) {
+      const code = (e as NodeJS.ErrnoException).code ?? '';
+      if (!RETRYABLE.has(code) || attempt >= 8) {
+        throw e;
+      }
+      await new Promise(r => setTimeout(r, 40 * (attempt + 1)));
+    }
+  }
+}
+
 export function saveData(json: string): Promise<void> {
   // Serialize writes so an older save can never land after a newer one.
   writeChain = writeChain
@@ -47,7 +65,13 @@ export function saveData(json: string): Promise<void> {
       await fs.promises.mkdir(dataDir(), { recursive: true });
       const tmp = `${dataFile()}.tmp`;
       await fs.promises.writeFile(tmp, json, 'utf8');
-      await fs.promises.rename(tmp, dataFile());
+      try {
+        await renameWithRetry(tmp, dataFile());
+      } catch (e) {
+        // Still locked after ~1.5 s: write the file in place rather than lose the save.
+        console.error('Atomic save failed, writing directly:', e);
+        await fs.promises.writeFile(dataFile(), json, 'utf8');
+      }
     });
   return writeChain;
 }

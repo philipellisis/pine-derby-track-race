@@ -3,7 +3,7 @@ import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ElectronService, RaceStore, SIMULATOR_PORT, TimerService } from '../core/services';
 import { DIVISION_IDS, DivisionId, DivisionSettings, LineEnding } from '../core/race/models';
-import { planSchedule } from '../core/race/scheduler';
+import { passOptions, planSchedule } from '../core/race/scheduler';
 import { hasAnyResult } from '../core/race/standings';
 
 interface QuickCommand {
@@ -48,12 +48,18 @@ export class SettingsComponent implements OnInit {
     return DIVISION_IDS.map(id => {
       const d = ev.divisions[id];
       const cars = ev.racers.filter(r => r.division === id).length;
+      const plan = planSchedule(cars, d.settings);
       return {
         id,
         settings: d.settings,
         started: hasAnyResult(d),
         cars,
-        plan: planSchedule(cars, d.settings),
+        plan,
+        /** Heats per pass: the step size of the possible heat counts. */
+        step: Math.max(cars, d.settings.lanes),
+        /** What automatic mode would pick without the maximum. */
+        unlimited: planSchedule(cars, { ...d.settings, maxHeats: Number.MAX_SAFE_INTEGER }),
+        options: passOptions(cars, d.settings.lanes),
         examples: [4, 8, 12, 20, 30, 40].map(n => ({ n, plan: planSchedule(n, d.settings) })),
       };
     });

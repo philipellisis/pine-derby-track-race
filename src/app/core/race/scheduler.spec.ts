@@ -1,4 +1,4 @@
-import { generateRotationSchedule, planSchedule, tiebreakHeatLanes } from './scheduler';
+import { generateRotationSchedule, passOptions, planSchedule, tiebreakHeatLanes } from './scheduler';
 
 const settings = (lanes: number) => ({ lanes, minHeats: 12, maxHeats: 40, passesOverride: 0 });
 
@@ -32,6 +32,20 @@ describe('planSchedule', () => {
         expect(plan.heats).toBeLessThanOrEqual(40);
       }
     }
+  });
+
+  it('picks the heat count closest to the target, and says when the maximum holds it back', () => {
+    const sparks = (minHeats: number, maxHeats: number) => planSchedule(22, { lanes: 3, minHeats, maxHeats, passesOverride: 0 });
+    expect(sparks(30, 60).heats).toBe(22); // 22 is closer to 30 than 44
+    expect(sparks(40, 60).heats).toBe(44);
+    expect(sparks(40, 40)).toMatchObject({ heats: 22, limitedByMax: true });
+    expect(sparks(20, 40)).toMatchObject({ heats: 22, limitedByMax: false });
+  });
+
+  it('lists the possible schedules for a group', () => {
+    expect(passOptions(22, 3).map(p => p.heats)).toEqual([22, 44, 66, 88]);
+    expect(passOptions(22, 3).map(p => p.racesPerCar)).toEqual([3, 6, 9, 12]);
+    expect(passOptions(0, 3)).toEqual([]);
   });
 
   it('respects a manual pass count', () => {
