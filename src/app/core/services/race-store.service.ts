@@ -152,6 +152,16 @@ export class RaceStore {
     });
   }
 
+  /** Put a group in a random race order. Only before racing starts. */
+  shuffleOrder(division: DivisionId): void {
+    this.update(ev => engine.shuffleOrder(ev.divisions[division], ev.racers, division));
+  }
+
+  /** Put a group back in car-number order. Only before racing starts. */
+  useCarNumberOrder(division: DivisionId): void {
+    this.update(ev => engine.useCarNumberOrder(ev.divisions[division], ev.racers, division));
+  }
+
   racerHasResults(id: string): boolean {
     const racer = this.event().racers.find(r => r.id === id);
     return !!racer && engine.racerHasResults(this.event().divisions[racer.division], id);

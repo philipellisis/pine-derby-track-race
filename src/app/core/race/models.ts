@@ -85,6 +85,11 @@ export interface DivisionState {
   pendingFinal: { count: number; passes: number } | null;
   /** Heat the race screen is showing (null = first heat without a result). */
   selectedHeatId: string | null;
+  /**
+   * Racer ids in the order the schedule uses, after the group was shuffled (so families who
+   * registered together are spread out). Null = car-number order.
+   */
+  racerOrder: string[] | null;
 }
 
 export type LineEnding = 'CR' | 'CRLF' | 'LF' | 'NONE';
@@ -137,6 +142,7 @@ export function createEmptyEvent(): EventData {
     stages: [],
     pendingFinal: null,
     selectedHeatId: null,
+    racerOrder: null,
   });
   return {
     schemaVersion: 1,
@@ -170,6 +176,7 @@ export function normalizeEvent(raw: unknown): EventData {
         stages: Array.isArray(d.stages) ? d.stages : [],
         pendingFinal: d.pendingFinal ?? null,
         selectedHeatId: d.selectedHeatId ?? null,
+        racerOrder: Array.isArray(d.racerOrder) ? d.racerOrder.filter((x): x is string => typeof x === 'string') : null,
       };
     }
   }

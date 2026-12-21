@@ -6,7 +6,10 @@ import {
   nextHeat,
   recordResult,
   requestFinal,
+  scheduleRacers,
+  shuffleOrder,
   syncMainStage,
+  useCarNumberOrder,
 } from './engine';
 import { computeStandings, finalStage, mainStage } from './standings';
 
@@ -260,5 +263,68 @@ describe('engine', () => {
     const dnfRacer = first.heat.lanes[1]!;
     const st = computeStandings(d, list);
     expect(st.find(s => s.racerId === dnfRacer)?.points).toBe(4);
+  });
+
+  describe('shuffled race order', () => {
+    /** Repeatable random numbers for the tests. */
+    function seeded(seed: number): () => number {
+      let x = seed;
+      return () => {
+        x = (x * 1103515245 + 12345) % 2147483648;
+        return x / 2147483648;
+      };
+    }
+
+    it('builds the schedule in the shuffled order and can go back to car-number order', () => {
+      const d = freshDivision();
+      const list = racers(12);
+      syncMainStage(d, list, 'tt');
+      const byCar = mainStage(d)!.racerIds;
+      expect(byCar).toEqual(list.map(r => r.id));
+
+      expect(shuffleOrder(d, list, 'tt', seeded(7))).toBe(true);
+      const shuffled = mainStage(d)!.racerIds;
+      expect(shuffled).toEqual(d.racerOrder);
+      expect([...shuffled].sort()).toEqual([...byCar].sort());
+      expect(shuffled).not.toEqual(byCar);
+      // Nothing changes on a later sync: the order is kept.
+      expect(syncMainStage(d, list, 'tt')).toBe(false);
+      expect(isScheduleOutOfDate(d, list, 'tt')).toBe(false);
+
+      expect(useCarNumberOrder(d, list, 'tt')).toBe(true);
+      expect(d.racerOrder).toBeNull();
+      expect(mainStage(d)!.racerIds).toEqual(byCar);
+    });
+
+    it('puts late registrations in the order and drops removed cars', () => {
+      const d = freshDivision();
+      const list = racers(10);
+      syncMainStage(d, list, 'tt');
+      shuffleOrder(d, list, 'tt', seeded(3));
+      const before = [...d.racerOrder!];
+
+      const changed = [...list.filter(r => r.id !== before[4]), ...racers(13).slice(10)];
+      syncMainStage(d, changed, 'tt', seeded(11));
+      const after = d.racerOrder!;
+      expect(after.length).toBe(12);
+      expect(after).not.toContain(before[4]);
+      expect(after).toEqual(expect.arrayContaining(['r11', 'r12', 'r13']));
+      // The cars that were already there keep their order.
+      expect(after.filter(id => before.includes(id))).toEqual(before.filter(id => id !== before[4]));
+      expect(mainStage(d)!.racerIds).toEqual(after);
+      expect(scheduleRacers(d, changed, 'tt').map(r => r.id)).toEqual(after);
+    });
+
+    it('cannot shuffle once racing has started', () => {
+      const d = freshDivision();
+      const list = racers(8);
+      syncMainStage(d, list, 'tt');
+      const first = nextHeat(d)!;
+      recordResult(d, first.heat.id, [{ place: 1 }, { place: 2 }, { place: 3 }, { place: 4 }], 'manual');
+      const ids = mainStage(d)!.racerIds;
+      expect(shuffleOrder(d, list, 'tt')).toBe(false);
+      expect(d.racerOrder).toBeNull();
+      expect(mainStage(d)!.racerIds).toEqual(ids);
+    });
   });
 });

@@ -71,6 +71,30 @@
           }
         </div>
 
+        @if (list.racers.length > 1) {
+          <div class="order-row">
+            <span>
+              Race order:
+              @if (list.shuffled) {
+                <strong>shuffled</strong>
+                <span class="muted">(late arrivals go in at a random spot)</span>
+              } @else {
+                <strong>by car number</strong>
+              }
+            </span>
+            @if (!list.locked) {
+              <span class="spacer"></span>
+              <button class="btn small" type="button" (click)="shuffle(list.id)"
+                title="Mix up the order so cars registered together (families) do not all race in the same heats">
+                {{ list.shuffled ? 'Shuffle again' : 'Shuffle race order' }}
+              </button>
+              @if (list.shuffled) {
+                <button class="btn small ghost" type="button" (click)="useCarNumberOrder(list.id)">Use car # order</button>
+              }
+            }
+          </div>
+        }
+
         @if (list.locked) {
           <div class="banner warn small">
             Racing has started for this group. New or removed cars are not added to the schedule automatically.

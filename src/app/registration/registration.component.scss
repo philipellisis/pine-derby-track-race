@@ -91,6 +91,19 @@
   color: var(--muted);
 }
 
+.order-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+  font-size: 0.9rem;
+
+  .spacer {
+    flex: 1;
+  }
+}
+
 .banner.small {
   font-size: 0.85rem;
   padding: 7px 10px;

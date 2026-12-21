@@ -24,6 +24,82 @@ export function divisionRacers(racers: Racer[], division: DivisionId): Racer[] {
     .sort((a, b) => a.carNumber - b.carNumber || a.name.localeCompare(b.name));
 }
 
+/**
+ * Racers in the order the schedule uses: the shuffled order if the group has been shuffled,
+ * otherwise car-number order. Does not change anything (syncMainStage keeps racerOrder up to date).
+ */
+export function scheduleRacers(division: DivisionState, racers: Racer[], id: DivisionId): Racer[] {
+  const byCar = divisionRacers(racers, id);
+  if (!division.racerOrder) {
+    return byCar;
+  }
+  const byId = new Map(byCar.map(r => [r.id, r]));
+  const ordered: Racer[] = [];
+  for (const rid of division.racerOrder) {
+    const r = byId.get(rid);
+    if (r) {
+      ordered.push(r);
+      byId.delete(rid);
+    }
+  }
+  return [...ordered, ...byCar.filter(r => byId.has(r.id))];
+}
+
+/** Put the group in a random race order (only before racing starts). @returns false if it is locked. */
+export function shuffleOrder(division: DivisionState, racers: Racer[], id: DivisionId, random: () => number = Math.random): boolean {
+  if (hasAnyResult(division)) {
+    return false;
+  }
+  const ids = divisionRacers(racers, id).map(r => r.id);
+  // Fisher-Yates shuffle.
+  for (let i = ids.length - 1; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1));
+    [ids[i], ids[j]] = [ids[j], ids[i]];
+  }
+  division.racerOrder = ids;
+  syncMainStage(division, racers, id, random);
+  return true;
+}
+
+/** Go back to car-number order (only before racing starts). @returns false if it is locked. */
+export function useCarNumberOrder(division: DivisionState, racers: Racer[], id: DivisionId): boolean {
+  if (hasAnyResult(division)) {
+    return false;
+  }
+  division.racerOrder = null;
+  syncMainStage(division, racers, id);
+  return true;
+}
+
+/**
+ * Keep a shuffled order in step with registration: removed cars drop out, and cars registered
+ * after the shuffle go in at a random spot (not all at the end, where a late family would be
+ * side by side again).
+ */
+function reconcileOrder(division: DivisionState, racers: Racer[], id: DivisionId, random: () => number): void {
+  if (!division.racerOrder) {
+    return;
+  }
+  const current = divisionRacers(racers, id);
+  const currentIds = new Set(current.map(r => r.id));
+  const seen = new Set<string>();
+  const order: string[] = [];
+  for (const rid of division.racerOrder) {
+    if (currentIds.has(rid) && !seen.has(rid)) {
+      seen.add(rid);
+      order.push(rid);
+    }
+  }
+  for (const r of current) {
+    if (!seen.has(r.id)) {
+      order.splice(Math.floor(random() * (order.length + 1)), 0, r.id);
+    }
+  }
+  if (!sameOrder(order, division.racerOrder)) {
+    division.racerOrder = order;
+  }
+}
+
 export function planFor(division: DivisionState, racerCount: number): SchedulePlan {
   return planSchedule(racerCount, division.settings);
 }
@@ -48,7 +124,7 @@ function buildMainStage(division: DivisionState, racerIds: string[]): Stage {
 /** True when the registered racers no longer match the schedule that has results in it. */
 export function isScheduleOutOfDate(division: DivisionState, racers: Racer[], id: DivisionId): boolean {
   const main = mainStage(division);
-  const ids = divisionRacers(racers, id).map(r => r.id);
+  const ids = scheduleRacers(division, racers, id).map(r => r.id);
   if (!main) {
     return ids.length > 0;
   }
@@ -76,11 +152,17 @@ export function rosterChange(division: DivisionState, racers: Racer[], id: Divis
  * is rebuilt whenever racers or settings change. After that it is locked (the race screen
  * offers to regenerate it, which clears the results).
  */
-export function syncMainStage(division: DivisionState, racers: Racer[], id: DivisionId): boolean {
+export function syncMainStage(
+  division: DivisionState,
+  racers: Racer[],
+  id: DivisionId,
+  random: () => number = Math.random,
+): boolean {
+  reconcileOrder(division, racers, id, random);
   if (hasAnyResult(division)) {
     return false;
   }
-  const ids = divisionRacers(racers, id).map(r => r.id);
+  const ids = scheduleRacers(division, racers, id).map(r => r.id);
   const main = mainStage(division);
   const plan = planSchedule(ids.length, division.settings);
   const upToDate =
@@ -98,7 +180,7 @@ export function syncMainStage(division: DivisionState, racers: Racer[], id: Divi
   return true;
 }
 
-/** Throw away all results and build a new schedule from the current registrations. */
+/** Throw away all results and build a new schedule from the current registrations (keeping a shuffled order). */
 export function regenerateSchedule(division: DivisionState, racers: Racer[], id: DivisionId): void {
   division.stages = [];
   division.pendingFinal = null;

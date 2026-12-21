@@ -46,6 +46,7 @@ export class RegistrationComponent {
         racers,
         plan: planFor(d, racers.length),
         locked: hasAnyResult(d),
+        shuffled: !!d.racerOrder,
       };
     });
   });
@@ -93,6 +94,14 @@ export class RegistrationComponent {
       return racers;
     }
     return racers.filter(r => r.name.toLowerCase().includes(f) || String(r.carNumber).includes(f) || (r.note ?? '').toLowerCase().includes(f));
+  }
+
+  protected shuffle(id: DivisionId): void {
+    this.store.shuffleOrder(id);
+  }
+
+  protected useCarNumberOrder(id: DivisionId): void {
+    this.store.useCarNumberOrder(id);
   }
 
   protected startEdit(r: Racer): void {
