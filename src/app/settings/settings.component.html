@@ -14,6 +14,9 @@
         <span class="pill" [class.ok]="timer.connected()" [class.danger]="!timer.connected()">
           {{ timer.connected() ? 'Connected · ' + timer.portLabel() : 'Not connected' }}
         </span>
+        @if (gateLabel(); as g) {
+          <span class="pill" [class.ok]="timer.phase() === 'armed'" [class.info]="timer.phase() === 'racing'">{{ g }}</span>
+        }
       </div>
       <p class="muted small intro">
         Micro Wizard Fast Track K1 with the serial (PS) option: 9600 baud, 8 data bits, no parity, 1 stop bit.
@@ -48,6 +51,10 @@
         <label class="check">
           <input type="checkbox" [ngModel]="store.event().timer.autoAccept" (ngModelChange)="store.updateTimerSettings({ autoAccept: $event })" />
           Save timer results automatically <span class="muted small">(otherwise check them and press Save)</span>
+        </label>
+        <label class="check">
+          <input type="checkbox" [ngModel]="store.event().timer.pollGate" (ngModelChange)="setPollGate($event)" />
+          Show the start gate status <span class="muted small">(asks the timer with RG twice a second between races, never while cars are on the track; older timers without RG report only the gate closing, with “@”)</span>
         </label>
         <div class="inline-fields">
           <label class="field">

@@ -4,6 +4,18 @@ import { RaceStore } from './race-store.service';
 import { DIVISION_IDS, DivisionId, LaneResult, laneLetter } from '../race/models';
 import { currentHeat } from '../race/engine';
 import { TimerResult, isResultLine, parseTimerLine, placesForHeat } from '../race/timer-parser';
+import {
+  GatePhase,
+  GateReading,
+  INITIAL_GATE,
+  gatePhase,
+  isEcho,
+  isGateClosedSignal,
+  isUnsupportedReply,
+  onGateReading,
+  onResultLine,
+  parseGateReply,
+} from '../race/gate';
 
 export const SIMULATOR_PORT = 'SIMULATOR';
 
@@ -24,6 +36,27 @@ export interface PendingTimerResult {
 
 const MAX_LOG = 300;
 const COMMAND_GAP_MS = 150;
+
+/** How often the gate loop runs, and how often it asks the timer for the start switch (RG). */
+const TICK_MS = 100;
+const GATE_POLL_MS = 500;
+/** An RG with no reply after this long counts as unanswered. */
+const GATE_REPLY_TIMEOUT_MS = 1500;
+/** After this many unanswered RGs in a row, assume the timer does not support it and stop asking. */
+const GATE_MAX_MISSES = 4;
+/**
+ * No RG is sent while cars are on the track, so nothing but the race goes over the cable. If no
+ * results arrive in this long (a car stopped, or the gate was reset), polling starts again.
+ */
+const QUIET_DURING_RACE_MS = 10_000;
+
+/** What the timer is doing, for the race screen. */
+export type TimerPhase =
+  | GatePhase
+  /** Not connected. */
+  | 'off'
+  /** Gate status is turned off in Settings, or nothing is known about the gate (no RG, no "@" yet). */
+  | 'no-gate';
 
 /**
  * Talks to the Micro Wizard timer through the main process, and feeds its results into the
@@ -46,6 +79,44 @@ export class TimerService {
   readonly lastResultAt = signal<number | null>(null);
   readonly busy = signal(false);
 
+  /** Start gate status (from RG replies). */
+  readonly gate = signal(INITIAL_GATE);
+  /** False once the timer has left several RGs unanswered. */
+  readonly gateSupported = signal(true);
+  /** Current time, updated while a race is running so the race clock moves. */
+  readonly clock = signal(Date.now());
+  readonly phase = computed<TimerPhase>(() => {
+    if (!this.connected()) {
+      return 'off';
+    }
+    if (!this.store.event().timer.pollGate) {
+      return 'no-gate';
+    }
+    const gate = this.gate();
+    if (!this.gateSupported() && gate.gate === 'unknown') {
+      // No RG on this timer, and no "@" (gate closed) seen yet.
+      return 'no-gate';
+    }
+    return gatePhase(gate);
+  });
+  /**
+   * True while the app can ask the timer where the gate is (RG). False on timers without RG: then
+   * only the "@" sent when the gate closes is known, and the gate opening is never seen.
+   */
+  readonly gatePolled = computed(() => this.store.event().timer.pollGate && this.gateSupported());
+  /** Seconds since the gate opened, while cars are on the track. */
+  readonly raceSeconds = computed(() => {
+    const started = this.gate().raceStartedAt;
+    return started === null ? null : Math.max(0, (this.clock() - started) / 1000);
+  });
+
+  /** An RG that has been sent and not answered yet. */
+  private gateRequest: { sentAt: number; quiet: boolean } | null = null;
+  private gateMisses = 0;
+  private lastGatePollAt = 0;
+  /** Simulator start switch: closed until "Simulate race". */
+  private simGateClosed = true;
+
   /** Lanes the simulator treats as masked (mirrors the M commands it was sent). */
   private simMasked = new Set<number>();
   private lastPreparedKey = '';
@@ -58,6 +129,9 @@ export class TimerService {
       api.serial.onStatus(status => this.zone.run(() => this.onStatus(status)));
       void api.serial.status().then(s => this.zone.run(() => this.status.set(s)));
     }
+
+    // Outside Angular, so the loop only redraws the screen when it changes something.
+    this.zone.runOutsideAngular(() => setInterval(() => this.gateTick(), TICK_MS));
 
     // Before each heat, tell the timer which lanes are empty so it does not wait for them.
     effect(() => {
@@ -92,6 +166,9 @@ export class TimerService {
   private onStatus(status: SerialStatus): void {
     const was = this.status();
     this.status.set(status);
+    if (status.open !== was.open) {
+      this.resetGate();
+    }
     if (status.error) {
       this.addLog('error', status.error);
     } else if (status.open && !was.open) {
@@ -127,6 +204,8 @@ export class TimerService {
       if (path === SIMULATOR_PORT) {
         this.simulating.set(true);
         this.simMasked.clear();
+        this.simGateClosed = true;
+        this.resetGate();
         this.addLog('info', 'Simulator connected. Use "Simulate race" on the race screen.');
         this.store.updateTimerSettings({ lastPort: path });
         return true;
@@ -144,6 +223,7 @@ export class TimerService {
       }
       this.store.updateTimerSettings({ lastPort: path });
       this.lastPreparedKey = '';
+      this.resetGate();
       // Ask for the version so the log shows the timer is really there.
       await this.send('RV');
       return true;
@@ -161,16 +241,85 @@ export class TimerService {
       this.status.set(await this.electron.api.serial.close());
     }
     this.lastPreparedKey = '';
+    this.resetGate();
   }
 
-  /** Send one command (line ending added). Commands are queued with a short gap between them. */
-  send(command: string): Promise<void> {
+  // ------------------------------------------------------------------ start gate
+
+  /** Forget the gate status and start asking again (after connecting, or turning it back on). */
+  resetGate(): void {
+    this.gate.set(INITIAL_GATE);
+    this.gateSupported.set(true);
+    this.gateRequest = null;
+    this.gateMisses = 0;
+  }
+
+  private gateTick(): void {
+    const now = Date.now();
+    const phase = this.phase();
+    if (phase === 'racing') {
+      this.zone.run(() => this.clock.set(now));
+    }
+    if (this.gateRequest && now - this.gateRequest.sentAt > GATE_REPLY_TIMEOUT_MS) {
+      const quiet = this.gateRequest.quiet;
+      this.gateRequest = null;
+      if (quiet && ++this.gateMisses >= GATE_MAX_MISSES) {
+        this.zone.run(() => this.gateNotSupported('The timer does not answer RG (start switch status)'));
+      }
+    }
+    if (!this.gatePolled() || phase === 'off' || this.gateRequest || now - this.lastGatePollAt < GATE_POLL_MS) {
+      return;
+    }
+    const started = this.gate().raceStartedAt;
+    if (phase === 'racing' && started !== null && now - started < QUIET_DURING_RACE_MS) {
+      return;
+    }
+    this.lastGatePollAt = now;
+    this.zone.run(() => void this.send('RG', true));
+  }
+
+  /** Stop asking for the gate status, and say why (once). */
+  private gateNotSupported(reason: string): void {
+    if (!this.gateSupported()) {
+      return;
+    }
+    this.gateSupported.set(false);
+    this.addLog('info', `${reason}, so the start gate status is not shown. The race screen works as before.`);
+  }
+
+  private applyGateReading(reading: GateReading): void {
+    const before = this.gate();
+    const after = onGateReading(before, reading, Date.now());
+    if (after === before) {
+      return;
+    }
+    this.gate.set(after);
+    this.clock.set(Date.now());
+    if (after.gate === 'closed') {
+      this.addLog('info', 'Start gate closed: the timer is ready.');
+    } else if (after.raceStartedAt !== null) {
+      this.addLog('info', 'Start gate opened: cars are on the track.');
+    } else {
+      this.addLog('info', 'The start gate is open. Close it to reset the timer.');
+    }
+  }
+
+  /**
+   * Send one command (line ending added). Commands are queued with a short gap between them.
+   * Quiet commands (the gate polling) are not written to the log.
+   */
+  send(command: string, quiet = false): Promise<void> {
     const run = async (): Promise<void> => {
       const text = command.trim().toUpperCase();
       if (!text) {
         return;
       }
-      this.addLog('out', text);
+      if (text === 'RG') {
+        this.gateRequest = { sentAt: Date.now(), quiet };
+      }
+      if (!quiet) {
+        this.addLog('out', text);
+      }
       if (this.simulating()) {
         this.simulatorCommand(text);
       } else if (this.electron.api && this.status().open) {
@@ -218,10 +367,40 @@ export class TimerService {
   // ------------------------------------------------------------------ incoming data
 
   handleLine(line: string): void {
+    const request = this.gateRequest;
+    if (request) {
+      // Replies to the gate polling stay out of the log; replies to an RG typed by hand go in it.
+      if (isEcho(line, 'RG')) {
+        if (!request.quiet) {
+          this.addLog('in', line);
+        }
+        return;
+      }
+      const reading = parseGateReply(line);
+      if (reading || isUnsupportedReply(line)) {
+        if (!request.quiet) {
+          this.addLog('in', line);
+        }
+        this.gateRequest = null;
+        this.gateMisses = 0;
+        if (reading) {
+          this.applyGateReading(reading);
+        } else {
+          this.gateNotSupported('The timer answers RG (start switch status) with “X”: this timer does not support it');
+        }
+        return;
+      }
+    }
     this.addLog('in', line);
+    if (isGateClosedSignal(line)) {
+      this.applyGateReading('closed');
+      return;
+    }
     if (!isResultLine(line)) {
       return;
     }
+    const polled = this.gatePolled();
+    this.gate.update(g => onResultLine(g, Date.now(), polled));
     const division = this.timerDivision();
     if (!division) {
       this.addLog('info', 'Result received, but no division is set to use the timer.');
@@ -282,9 +461,9 @@ export class TimerService {
     } else if (cmd === 'RV') {
       reply('Simulated Micro Wizard K1 timer (no hardware)');
     } else if (cmd === 'RG') {
-      reply('1');
+      reply(this.simGateClosed ? '1' : '0');
     } else if (cmd === 'RA' || cmd === 'RX') {
-      this.simulateRace(0);
+      this.simulateResults(0);
     } else if (cmd === 'RM') {
       const lanes = 4;
       const mask = Array.from({ length: 6 }, (_, i) => (this.simMasked.has(i) ? 1 : 0)).join('');
@@ -292,8 +471,19 @@ export class TimerService {
     }
   }
 
-  /** Pretend the gate dropped: send back times for the lanes that are not masked. */
-  simulateRace(delayMs = 1500): void {
+  /** Pretend the gate dropped: results arrive a few seconds later, then the gate is closed again. */
+  simulateRace(): void {
+    this.simGateClosed = false;
+    this.simulateResults(3000);
+    setTimeout(() => {
+      this.simGateClosed = true;
+      // Like the K1, say so when the start switch closes.
+      this.zone.run(() => this.handleLine('@'));
+    }, 6000);
+  }
+
+  /** Send back times for the lanes that are not masked. */
+  private simulateResults(delayMs: number): void {
     const division = this.timerDivision();
     const lanes = division ? this.store.event().divisions[division].settings.lanes : 4;
     setTimeout(() => {

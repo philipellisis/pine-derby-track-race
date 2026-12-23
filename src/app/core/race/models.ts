@@ -102,6 +102,8 @@ export interface TimerSettings {
   maskEmptyLanes: boolean;
   /** Save timer results straight away instead of waiting for "Accept". */
   autoAccept: boolean;
+  /** Ask the timer for the start switch position (RG) between races, to show the gate status. */
+  pollGate: boolean;
 }
 
 export interface EventData {
@@ -155,6 +157,7 @@ export function createEmptyEvent(): EventData {
       lineEnding: 'CR',
       maskEmptyLanes: true,
       autoAccept: false,
+      pollGate: true,
     },
     updatedAt: Date.now(),
   };

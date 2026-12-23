@@ -151,6 +151,29 @@ export class SettingsComponent implements OnInit {
     }
   }
 
+  /** Start gate status for the header, or null when there is nothing to show. */
+  protected gateLabel(): string | null {
+    switch (this.timer.phase()) {
+      case 'armed':
+        return 'Gate closed · ready';
+      case 'racing':
+        return 'Gate open · racing';
+      case 'finished':
+        return 'Gate open · race finished';
+      case 'gate-open':
+        return 'Gate open';
+      case 'unknown':
+        return 'Checking gate…';
+      default:
+        return null;
+    }
+  }
+
+  protected setPollGate(on: boolean): void {
+    this.store.updateTimerSettings({ pollGate: on });
+    this.timer.resetGate();
+  }
+
   protected clearResults(): void {
     if (confirm('Clear ALL race results for both groups? Registrations are kept and the schedules are rebuilt.')) {
       this.store.clearAllResults();

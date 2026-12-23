@@ -135,11 +135,44 @@
           </div>
 
           @if (usesTimer()) {
-            <div class="timer-bar" [class.ok]="timer.connected()">
+            @let phase = timer.phase();
+            <div class="timer-bar" [class.ok]="timer.connected()" [class.armed]="phase === 'armed'" [class.racing]="phase === 'racing'">
               @if (!timer.connected()) {
                 <span>Timer not connected: enter places by hand or <a routerLink="/settings">connect the timer</a>.</span>
               } @else if (pendingForCurrent()) {
-                <strong>Timer result received.</strong> Check the places, then save.
+                <span>
+                  <strong>Timer result received.</strong> Check the places, then save.
+                  @if (phase === 'finished') {
+                    <span class="hint">Close the start gate to reset the timer.</span>
+                  }
+                </span>
+              } @else if (phase === 'armed') {
+                <span class="gate">
+                  <span class="dot"></span>
+                  @if (timer.gatePolled()) {
+                    <span><strong>Ready.</strong> The start gate is closed and the timer is armed. Release the cars.</span>
+                  } @else {
+                    <span><strong>Ready.</strong> The timer is armed. Release the cars: the result shows here once every car has crossed the finish line.</span>
+                  }
+                </span>
+              } @else if (phase === 'racing') {
+                <span class="gate">
+                  <span class="pulse"></span>
+                  <strong>Cars on the track</strong>
+                  <span class="clock" title="Time since the app saw the gate open (to about half a second). The real times come from the timer.">{{ timer.raceSeconds() | number: '1.1-1' }} s</span>
+                  <span>
+                    Waiting for every car to cross the finish line…
+                    @if ((timer.raceSeconds() ?? 0) > 8) {
+                      <span class="hint">Car stopped on the track? Press Force results.</span>
+                    }
+                  </span>
+                </span>
+              } @else if (phase === 'finished') {
+                <span class="gate"><strong>Race finished.</strong> Close the start gate to reset the timer for the next heat.</span>
+              } @else if (phase === 'gate-open') {
+                <span class="gate"><strong>The start gate is open.</strong> Close it to reset the timer.</span>
+              } @else if (phase === 'unknown') {
+                <span class="gate muted">Checking the start gate…</span>
               } @else if (!cur.heat.result) {
                 <span class="waiting"><span class="pulse"></span> Waiting for the timer… drop the gate.</span>
               } @else {

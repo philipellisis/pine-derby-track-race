@@ -367,6 +367,43 @@
     gap: 8px;
   }
 
+  &.armed {
+    background: var(--ok-bg);
+    color: #0d5524;
+  }
+
+  .gate {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+
+    .pulse,
+    .dot,
+    .clock,
+    strong {
+      flex-shrink: 0;
+    }
+  }
+
+  .dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--ok);
+  }
+
+  .clock {
+    font-variant-numeric: tabular-nums;
+    font-weight: 700;
+    font-size: 1.1rem;
+    min-width: 4.5ch;
+  }
+
+  .hint {
+    font-weight: 600;
+  }
+
   .pulse {
     width: 10px;
     height: 10px;
